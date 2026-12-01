@@ -1,0 +1,11 @@
+/.vercel/
+/dist/
+/catalog.json
+/catalog.tmp
+/site/covers/
+/site/first-pages/
+/collection-audit.json
+/olympiad-import-audit.json
+/.env.local
+/node_modules/
+__pycache__/

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Reader · Yerma's Library</title>
+  <link rel="icon" href="/favicon.png" type="image/png">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/reader.js" type="module"></script>
+</head>
+<body class="reader-body">
+  <a class="skip" href="#reader">Skip to book page</a>
+  <header class="reader-header">
+    <div class="reader-nav">
+      <a id="book-back" class="back-link" href="/library.html"><span aria-hidden="true">←</span> Book details</a>
+      <div class="reader-identity"><h1 id="book-title">Book reader</h1><p id="book-creator"></p></div>
+      <div class="reader-actions"><button id="save-book" type="button" class="button secondary" aria-pressed="false" disabled>Save book</button><a id="download-book" class="button primary" hidden>Download PDF</a></div>
+    </div>
+    <div class="reader-toolbar" aria-label="Reading controls">
+      <button id="sidebar-button" type="button" aria-expanded="false" aria-controls="contents" disabled>Sidebar</button>
+      <form id="page-form" aria-label="Go to page" class="page-tools">
+        <button id="previous" type="button" aria-label="Previous page" disabled>‹</button>
+        <label for="page-number" class="sr-only">Page number</label><input id="page-number" type="number" min="1" step="1" value="1" disabled>
+        <span id="page-total" aria-label="Total pages"></span>
+        <button id="next" type="button" aria-label="Next page" disabled>›</button>
+      </form>
+      <div class="zoom-tools" aria-label="Zoom controls"><button id="zoom-out" type="button" aria-label="Zoom out" disabled>−</button><button id="fit" type="button" aria-label="Fit to width" disabled>Fit</button><button id="zoom-in" type="button" aria-label="Zoom in" disabled>+</button></div>
+      <form id="book-search" class="reader-search" role="search" aria-label="Search this book">
+        <label for="find-query" class="sr-only">Find in book</label>
+        <input id="find-query" type="search" placeholder="Find in book" autocomplete="off" maxlength="100" disabled>
+        <button type="submit" disabled>Find</button>
+      </form>
+    </div>
+    <div class="reader-personal" aria-label="Personal reading tools">
+      <button id="ribbon-page" class="button secondary" type="button" disabled>Bookmark page</button>
+      <button id="note-page" class="button secondary" type="button" disabled>Page note</button>
+      <button id="finish-book" class="button secondary" type="button" disabled>Mark finished</button>
+      <a class="button secondary" href="/library.html?view=list">List view</a>
+    </div>
+    <progress id="reading-progress" max="100" value="0" aria-label="Reading progress"></progress>
+  </header>
+  <div class="reader-layout">
+    <aside id="contents" class="reader-contents" aria-label="Book navigation" hidden>
+      <div class="reader-side-tabs" role="group" aria-label="Navigation view"><button id="show-pages" type="button" aria-pressed="true">Pages</button><button id="show-outline" type="button" aria-pressed="false">Contents</button><button id="show-find" type="button" aria-pressed="false">Results</button></div>
+      <div id="reader-bookmarks" aria-label="Bookmarked pages"></div>
+      <div id="thumbnail-list" class="thumbnail-list" aria-label="Page thumbnails"></div>
+      <div id="outline" class="reader-outline" hidden></div>
+      <div id="find-panel" class="find-panel" hidden>
+        <p id="find-status" role="status">Enter a word or phrase to search this book.</p>
+        <button id="find-clear" class="button secondary" type="button" disabled>Clear search</button>
+        <ol id="find-results" class="find-results"></ol>
+      </div>
+    </aside>
+    <main id="reader" class="reader-stage" tabindex="0" aria-label="Scrollable book pages">
+      <p id="reader-status" role="status" aria-live="polite">Opening book…</p>
+      <div id="page-stream" class="page-stream" hidden></div>
+    </main>
+  </div>
+  <dialog id="reader-note" class="note-dialog" aria-labelledby="reader-note-title">
+    <form id="reader-note-form" class="personal-note">
+      <h2 id="reader-note-title"></h2><label for="reader-note-text">Personal note</label>
+      <textarea id="reader-note-text" rows="5" maxlength="400"></textarea>
+      <div class="profile-actions"><button class="button primary" type="submit">Save note</button><button class="button secondary" id="close-reader-note" type="button">Cancel</button></div>
+    </form>
+  </dialog>
+</body>
+</html>

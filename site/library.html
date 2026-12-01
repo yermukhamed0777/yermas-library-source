@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Library · Yerma's Library</title>
+  <link rel="icon" href="/favicon.png" type="image/png">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" type="module"></script>
+</head>
+<body data-page="library">
+  <a class="skip" href="#main">Skip to books</a>
+  <header class="masthead">
+    <div class="frame nav">
+      <a class="brand" href="/"><span class="mark" aria-hidden="true"></span><span>Yerma's Library</span></a>
+      <nav aria-label="Main navigation"><a href="/">Home</a><a id="library-nav" href="/library.html" aria-current="page">Library</a><a id="saved-nav" href="/library.html?saved=1">Saved</a></nav>
+    </div>
+  </header>
+  <main class="frame library" id="main">
+    <div class="library-heading"><h1 id="library-title">Library</h1><p id="library-subtitle">Find books to read here, at the publisher, or through your library.</p></div>
+    <form id="library-search-form" class="library-search" role="search">
+      <label class="sr-only" for="query">Search by title, author or topic</label><span class="lens" aria-hidden="true"></span>
+      <input id="query" type="search" name="q" placeholder="Search title, author or topic" autocomplete="off" maxlength="200">
+      <button class="button primary" type="submit">Search</button>
+    </form>
+    <div class="library-layout">
+      <aside class="shelf-filter" aria-labelledby="filter-title">
+        <h2 id="filter-title">Subjects</h2><div id="subjects" class="shelf-subjects"></div>
+        <label for="subject-choice" class="mobile-filter">Subject</label><select id="subject-choice" class="mobile-filter" hidden></select>
+      </aside>
+      <section class="collection" aria-labelledby="collection-title">
+        <div class="collection-bar">
+          <div><h2 id="collection-title">All books</h2><p id="result-count" aria-live="polite"></p></div>
+          <div class="shelf-tools">
+            <label for="sort" class="sr-only">Sort books</label>
+            <select id="sort"><option value="shelf">Recommended</option><option value="title">Title A–Z</option><option value="newest">Newest edition</option></select>
+            <div class="view-switch" role="group" aria-label="Display books"><button id="grid-view" aria-pressed="true" aria-label="Grid view" type="button"><span aria-hidden="true">▦</span></button><button id="list-view" aria-pressed="false" aria-label="List view" type="button"><span aria-hidden="true">☰</span></button></div>
+          </div>
+        </div>
+        <label id="reading-filter" class="reading-filter" hidden><input id="readable" type="checkbox">Available in the reader</label>
+        <div id="books" class="book-grid"></div>
+        <div id="empty" class="notice" hidden><h3 id="empty-title">No matching books</h3><p id="empty-text">Try a shorter search or choose another subject.</p><button id="reset" type="button" class="button secondary">Clear filters</button></div>
+        <div id="catalog-error" class="notice" role="alert" hidden></div>
+        <button id="more" class="button secondary more" type="button" hidden>Show more books</button>
+      </section>
+    </div>
+  </main>
+  <footer class="frame foot"><a href="/">Yerma's Library</a></footer>
+</body>
+</html>

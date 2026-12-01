@@ -1,0 +1,11 @@
+{
+  "framework": null,
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "headers": [
+    {
+      "source": "/books/:path*",
+      "headers": [{ "key": "Content-Disposition", "value": "inline" }]
+    }
+  ]
+}

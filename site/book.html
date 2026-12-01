@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Book details · Yerma's Library</title>
+  <link rel="icon" href="/favicon.png" type="image/png">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/book.js" type="module"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to book details</a>
+  <header class="masthead">
+    <div class="frame nav">
+      <a class="brand" href="/"><span class="mark" aria-hidden="true"></span><span>Yerma's Library</span></a>
+      <nav aria-label="Main navigation"><a href="/">Home</a><a href="/library.html">Library</a><a href="/library.html?saved=1">Saved</a></nav>
+    </div>
+  </header>
+  <main class="frame book-page" id="main">
+    <a class="text-link" href="/library.html">← Back to library</a>
+    <p id="book-status" role="status">Opening book details…</p>
+    <div id="book-profile" hidden>
+      <section class="book-profile" aria-labelledby="detail-title">
+        <div class="profile-cover"><img id="detail-cover" alt="" hidden><span id="detail-cover-title" class="catalog-cover-title" aria-hidden="true" hidden></span></div>
+        <div class="profile-main">
+          <p id="detail-subject" class="eyebrow"></p>
+          <h1 id="detail-title"></h1>
+          <p id="detail-description" class="profile-description"></p>
+          <dl class="book-facts">
+            <div><dt>Author or editor</dt><dd id="detail-author"></dd></div>
+            <div><dt>Publication year</dt><dd id="detail-year"></dd></div>
+            <div><dt>Pages</dt><dd id="detail-pages"></dd></div>
+          </dl>
+          <div class="profile-actions">
+            <a id="detail-read" class="button primary" hidden>Read in browser</a>
+            <a id="detail-download" class="button secondary" hidden>Download PDF</a>
+            <a id="detail-source" class="button primary" hidden>Open source</a>
+            <a id="detail-lookup" class="button secondary" hidden>Find in a library</a>
+            <button id="detail-save" type="button" class="button secondary" aria-pressed="false">Save book</button>
+          </div>
+          <p id="book-access" class="book-maker" hidden>This edition is listed in the catalog. Use the links above to check reading or borrowing options.</p>
+          <p id="book-license" class="book-maker" hidden></p>
+        </div>
+      </section>
+      <section class="book-inside" aria-labelledby="inside-title">
+        <h2 id="inside-title">Inside this book</h2>
+        <p id="contents-source"></p>
+        <ol id="detail-contents"></ol>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

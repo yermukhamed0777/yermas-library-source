@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="Browse and read the engineering, science and computing books in your student library.">
+  <title>Yerma's Library</title>
+  <link rel="icon" href="/favicon.png" type="image/png">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/home.css">
+  <script src="/app.js" type="module"></script>
+</head>
+<body data-page="home">
+  <a class="skip" href="/library.html?view=list">Skip to list view</a>
+  <header class="masthead">
+    <div class="frame nav">
+      <a class="brand" href="/"><span class="mark" aria-hidden="true"></span><span>Yerma's Library</span></a>
+      <nav aria-label="Main navigation"><a href="/" aria-current="page">Home</a><a href="/library.html?view=list">List view</a><a href="/library.html?saved=1">Saved</a></nav>
+    </div>
+  </header>
+  <main id="main" class="frame home reading-room">
+    <section class="room" aria-labelledby="home-title">
+      <div id="room-photo" class="room-photo" aria-hidden="true"></div>
+      <div class="room-light" aria-hidden="true"></div>
+      <div id="lantern-light" class="lantern-light" aria-hidden="true"></div>
+      <div class="room-dust" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="room-welcome">
+        <p id="hero-inventory" class="room-inventory">The reading room</p>
+        <h1 id="home-title">Yerma's Library</h1>
+        <form action="/library.html" role="search" class="hero-search">
+          <label class="sr-only" for="home-search">Search the library</label>
+          <span class="lens" aria-hidden="true"></span>
+          <input id="home-search" type="search" name="q" placeholder="Title, author or subject" autocomplete="off">
+          <button class="button primary" type="submit">Search</button>
+        </form>
+      </div>
+      <div class="room-options">
+        <label class="lantern-control" for="room-brightness">Lantern brightness <input id="room-brightness" type="range" min="15" max="100" step="5" value="55"></label>
+        <button id="show-settings" type="button" class="button room-button">Settings</button>
+      </div>
+      <button id="skip-intro" class="button room-button skip-intro" type="button" hidden>Skip intro</button>
+      <section id="room-overview" aria-labelledby="room-subjects">
+        <div class="room-heading">
+          <h2 id="room-subjects">Choose a shelf</h2>
+          <div class="room-controls" aria-label="Pan across the shelves">
+            <button id="bay-previous" class="button room-button" type="button" aria-label="Previous shelf" disabled>←</button>
+            <button id="bay-next" class="button room-button" type="button" aria-label="Next shelf" disabled>→</button>
+          </div>
+        </div>
+        <div id="room-track" class="room-track" aria-busy="true"></div>
+        <a class="text-link room-list" href="/library.html?view=list">Browse all books as a list <span aria-hidden="true">→</span></a>
+      </section>
+      <section id="shelf-view" class="shelf-view" aria-labelledby="shelf-title" hidden>
+        <div class="shelf-toolbar"><button id="back-to-room" class="button room-button" type="button">← All shelves</button><a id="shelf-list" class="button room-button">List view →</a></div>
+        <div class="shelf-heading"><h2 id="shelf-title" tabindex="-1"></h2><p id="shelf-count"></p></div>
+        <div class="shelf-layout">
+          <div class="shelf-rack">
+            <div class="shelf-pages plank-controls">
+              <button id="plank-up" class="button room-button" type="button" aria-label="Upper plank">↑</button>
+              <span id="plank-position" aria-live="polite"></span>
+              <button id="plank-down" class="button room-button" type="button" aria-label="Lower plank">↓</button>
+            </div>
+            <div id="shelf-scroll" class="shelf-scroll"><div id="shelf-books" class="shelf-books" aria-label="Books on this plank"></div></div>
+            <div class="shelf-pages">
+              <button id="shelf-previous" class="button room-button" type="button" aria-label="Previous books">←</button>
+              <span id="shelf-range" aria-live="polite"></span>
+              <button id="shelf-next" class="button room-button" type="button" aria-label="Next books">→</button>
+            </div>
+          </div>
+          <aside id="book-fact" class="book-fact" aria-labelledby="fact-heading">
+            <h3 id="fact-heading">Did you know?</h3>
+            <div id="fact-content" aria-live="polite"></div>
+            <button id="fact-open" class="button primary" type="button" disabled>Open book</button>
+            <button id="discover-note" class="button room-button" type="button" hidden>Read tucked note</button>
+            <p id="discovered-note" class="handwritten" hidden></p>
+          </aside>
+        </div>
+      </section>
+    </section>
+    <section id="resume" class="resume" hidden aria-labelledby="resume-title"></section>
+    <section id="room-journal" class="room-journal home-section" aria-label="Reading journal" hidden>
+      <article><h2>Tonight’s pick</h2><p id="pick-reason"></p><a id="pick-book" class="text-link"></a></article>
+      <article><h2>Reading passport</h2><p id="passport-summary"></p><details><summary>View stamps</summary><ul id="passport-stamps"></ul></details></article>
+      <article id="room-quest"><h2>Optional quest</h2><p id="quest-status"></p></article>
+    </section>
+    <section class="resume home-section" aria-labelledby="saved-title">
+      <div><h2 id="saved-title">Your saved shelf</h2><p id="saved-summary">Save books to find them quickly on this browser.</p></div>
+      <a class="button secondary" href="/library.html?saved=1">View saved <span aria-hidden="true">→</span></a>
+    </section>
+    <p id="home-error" role="alert" hidden></p>
+  </main>
+  <dialog id="shelf-book-dialog" class="shelf-book-dialog" aria-labelledby="dialog-title">
+    <div class="dialog-book">
+      <div class="dialog-cover">
+        <div id="dialog-cover" class="preview-page" aria-label="Book page"></div>
+        <div id="preview-controls" class="room-controls">
+          <button id="preview-back" class="button room-button" type="button" aria-label="Preview previous page">‹</button>
+          <span id="preview-location" aria-live="polite"></span>
+          <button id="preview-next" class="button room-button" type="button" aria-label="Preview next page">›</button>
+        </div>
+      </div>
+      <div class="dialog-page">
+        <button id="dialog-close" class="button room-button" type="button" autofocus>← Back to shelf</button>
+        <h2 id="dialog-title"></h2>
+        <p id="dialog-author"></p>
+        <p id="dialog-description"></p>
+        <aside class="paper-fact"><h3>Did you know?</h3><div id="dialog-fact"></div></aside>
+        <div class="profile-actions open-actions"><a id="dialog-read" class="button primary" hidden>Keep reading</a><a id="dialog-chapters" class="button room-button" hidden>Chapters</a><button id="dialog-save" class="button room-button" type="button">Save book</button><button id="dialog-ribbon" class="button room-button" type="button" hidden>Bookmark page</button><button id="dialog-note" class="button room-button" type="button" hidden>Page note</button><a id="dialog-download" class="button room-button" hidden>Download PDF</a><a id="dialog-details" class="button room-button">Book details</a></div>
+        <form id="dialog-note-form" class="personal-note" hidden><label for="dialog-note-text">Note on this page</label><textarea id="dialog-note-text" rows="3" maxlength="400"></textarea><button class="button primary" type="submit">Save note</button><p id="dialog-note-status" role="status"></p></form>
+        <div id="dialog-related" class="related-books" hidden><h3>Follow a connection</h3><div id="related-list"></div></div>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="room-settings" class="settings-panel" aria-labelledby="settings-title">
+    <form method="dialog"><button class="button room-button" aria-label="Close settings">Close</button></form>
+    <h2 id="settings-title">Reading settings</h2>
+    <div class="settings-options">
+      <label for="setting-size">Text size <select id="setting-size"><option value="normal">Standard</option><option value="large">Large</option><option value="larger">Extra large</option></select></label>
+      <label><input id="setting-font" type="checkbox"> Easier-reading font</label>
+      <label><input id="setting-contrast" type="checkbox"> High contrast</label>
+      <label><input id="setting-game" type="checkbox"> Show passport, notes to discover, and quests</label>
+    </div>
+    <div class="profile-actions"><button id="backup-export" type="button" class="button room-button">Export progress</button><label class="button room-button backup-import">Import progress<input id="backup-import" type="file" accept=".json,application/json"></label></div>
+    <p id="settings-status" role="status"></p>
+  </dialog>
+  <footer class="frame foot"><a href="/">Yerma's Library</a><span id="home-count"></span></footer>
+</body>
+</html>

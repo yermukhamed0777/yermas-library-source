@@ -1,0 +1,14 @@
+{
+  "name": "yermas-library",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "node server.cjs",
+    "build": "node build-public.cjs"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "3.1182.0",
+    "@aws-sdk/s3-request-presigner": "3.1182.0",
+    "puppeteer": "^25.19.0"
+  }
+}
