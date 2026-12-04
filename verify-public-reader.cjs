@@ -1,0 +1,123 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const { createHash } = require("node:crypto");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const puppeteer = require("puppeteer");
+
+const base = process.argv[2] || "https://yermas-library.vercel.app";
+const { records } = require("./r2-inventory.json");
+const pdfs = records.filter(row => row.kind === "pdf");
+const idOf = row => path.basename(row.key).split(".")[0];
+const converted = new Set(records.filter(row => row.kind === "djvu").map(idOf));
+const largest = [...pdfs].sort((a, b) => b.bytes - a.bytes).slice(0, 3);
+const smallest = [...pdfs].sort((a, b) => a.bytes - b.bytes);
+const russian = smallest.filter(row => /\p{Script=Cyrillic}/u.test(row.title) && !largest.includes(row)).slice(0, 3);
+const conversions = smallest.filter(row => converted.has(idOf(row)) && ![...largest, ...russian].includes(row)).slice(0, 3);
+const rest = smallest.filter(row => ![...largest, ...russian, ...conversions].includes(row)).slice(0, 6);
+const selected = [...largest, ...russian, ...conversions, ...rest];
+assert.equal(selected.length, 15);
+assert.equal(russian.length, 3);
+assert.equal(conversions.length, 3);
+const downloads = new Set([russian[0], conversions[0], ...rest.slice(0, 3)]);
+const viewports = [{ width: 375, height: 812 }, { width: 820, height: 1180 }, { width: 1280, height: 900 }];
+const redact = message => String(message).replace(/https?:\/\/[^\s"'<>]+/gi, "[URL]");
+
+async function sha256(file) {
+  const hash = createHash("sha256");
+  for await (const chunk of fs.createReadStream(file)) hash.update(chunk);
+  return hash.digest("hex");
+}
+
+async function checkDownload(page, downloadPath, row) {
+  const session = await page.createCDPSession();
+  const download = new Promise((resolve, reject) => {
+    let details;
+    const timer = setTimeout(() => reject(Error("Download timed out")), 120000);
+    session.on("Page.downloadWillBegin", event => { details = event; });
+    session.on("Page.downloadProgress", event => {
+      if (!["completed", "canceled"].includes(event.state)) return;
+      clearTimeout(timer);
+      if (event.state === "completed" && details?.suggestedFilename) resolve(details.suggestedFilename);
+      else reject(Error("Chrome canceled the download"));
+    });
+  });
+  await session.send("Page.setDownloadBehavior", { behavior: "allow", downloadPath });
+  const [filename] = await Promise.all([download, page.click("#download-book")]);
+  const file = path.join(downloadPath, filename);
+  const byteCount = fs.statSync(file).size;
+  const hash = await sha256(file);
+  assert.equal(byteCount, row.bytes);
+  assert.equal(hash, row.sha256);
+  assert.match(filename, /\.pdf$/i);
+  assert(!filename.includes(idOf(row)), "Download filename contains the object identifier");
+  return { filename, bytes: byteCount, sha256: hash };
+}
+
+async function checkBook(browser, row, index, downloadPath) {
+  const viewport = viewports[index % viewports.length];
+  const result = { title: row.title, key: row.key, viewport, rangeResponses: 0, consoleErrors: [] };
+  const context = await browser.createBrowserContext();
+  const page = await context.newPage();
+  const id = idOf(row);
+  const reader = `${base}/read.html?id=${id}`;
+  try {
+    await page.setViewport({ ...viewport, isMobile: viewport.width !== 1280, hasTouch: viewport.width !== 1280 });
+    page.on("console", msg => { if (msg.type() === "error") result.consoleErrors.push(redact(msg.text())); });
+    page.on("pageerror", error => result.consoleErrors.push(redact(error.message)));
+    page.on("response", response => {
+      if (response.url().endsWith(`/${row.key}`) && response.status() === 206) result.rangeResponses++;
+    });
+    const start = Date.now();
+    await page.goto(reader, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await page.waitForSelector('.scroll-page[data-page="1"] canvas', { visible: true, timeout: 95000 });
+    assert.equal(await page.$eval("#book-title", element => element.textContent), row.title);
+    assert.equal(await page.$$("iframe, embed").then(elements => elements.length), 0);
+    result.opened = true;
+    result.firstPageMs = Date.now() - start;
+    result.windowWidth = await page.evaluate(() => window.innerWidth);
+    if (largest.includes(row)) assert(result.rangeResponses > 0, "No HTTP 206 seen in reader for large PDF");
+    if (downloads.has(row)) result.download = await checkDownload(page, downloadPath, row);
+    if (index === selected.length - 1) {
+      await page.click("#save-book");
+      await page.click("#next");
+      await page.waitForFunction(book => JSON.parse(localStorage.getItem("student-library.progress"))[book]?.page === 2, {}, id);
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await page.waitForFunction(() => !document.querySelector("#page-number").disabled && document.querySelector("#page-number").value === "2");
+      assert.equal(await page.$eval("#save-book", element => element.getAttribute("aria-pressed")), "true");
+      result.restoredPage = 2;
+      result.savedBookRestored = true;
+    }
+    result.ok = !result.consoleErrors.length;
+  } catch (error) {
+    result.error = redact(error.message);
+    result.ok = false;
+  } finally {
+    await context.close();
+  }
+  return result;
+}
+
+async function main() {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "yerma-browser-test-"));
+  const downloadPaths = viewports.map((_, index) => fs.mkdirSync(path.join(directory, String(index)), { recursive: true }));
+  const browser = await puppeteer.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
+  const results = new Array(selected.length);
+  try {
+    await Promise.all(viewports.map(async (_, lane) => {
+      for (let index = lane; index < selected.length; index += viewports.length) {
+        results[index] = await checkBook(browser, selected[index], index, downloadPaths[lane]);
+        console.log(`${results[index].ok ? "PASS" : "FAIL"} ${results[index].viewport.width}px — ${results[index].title}`);
+      }
+    }));
+    fs.writeFileSync(path.join(__dirname, "r2-browser-verification.json"), JSON.stringify(results, null, 2) + "\n");
+    if (results.some(row => !row.ok)) process.exitCode = 1;
+  } finally {
+    await browser.close();
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+main().catch(error => { console.error(redact(error.message)); process.exitCode = 1; });

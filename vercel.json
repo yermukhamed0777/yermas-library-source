@@ -4,8 +4,8 @@
   "outputDirectory": "dist",
   "headers": [
     {
-      "source": "/books/:path*",
-      "headers": [{ "key": "Content-Disposition", "value": "inline" }]
+      "source": "/(.*)",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow, noarchive" }]
     }
   ]
 }

@@ -32,12 +32,6 @@ try {
     lookup.href = `https://search.worldcat.org/search?${new URLSearchParams({ q: book.title })}`;
     lookup.hidden = false;
     document.querySelector("#book-access").hidden = false;
-    if (book.sourceUrl) {
-      const source = document.querySelector("#detail-source");
-      source.href = book.sourceUrl;
-      source.textContent = book.sourceLabel || "Open source";
-      source.hidden = false;
-    }
   } else {
     const read = document.querySelector("#detail-read");
     read.href = readUrl(id);
@@ -47,13 +41,17 @@ try {
     enableDownload(download, book);
     download.hidden = false;
   }
+  if (book.sourceUrl) {
+    const source = document.querySelector("#detail-source");
+    source.href = book.sourceUrl;
+    source.textContent = "Publisher page";
+    source.hidden = false;
+  }
   if (book.license && book.licenseUrl) {
     const attribution = document.querySelector("#book-license");
     const terms = node("a", "", book.license);
     terms.href = book.licenseUrl;
-    const source = node("a", "", "Original source");
-    source.href = book.sourceUrl;
-    attribution.append(terms, " · ", source);
+    attribution.append(terms);
     attribution.hidden = false;
   }
   const save = document.querySelector("#detail-save");

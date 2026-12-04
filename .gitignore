@@ -7,5 +7,17 @@
 /collection-audit.json
 /olympiad-import-audit.json
 /.env.local
+.env
+.env.*
+*.env
+*.[Pp][Dd][Ff]
+*.[Dd][Jj][Vv]
+*.[Dd][Jj][Vv][Uu]
+/r2-inventory.json
+/r2-upload-manifest.json
+/r2-http-verification.json
+/r2-*.json.tmp
+/r2-browser-verification.json
+/REPORT.md
 /node_modules/
 __pycache__/
