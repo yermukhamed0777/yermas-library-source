@@ -7,7 +7,9 @@ const os = require("node:os");
 const path = require("node:path");
 const puppeteer = require("puppeteer");
 
-const base = process.argv[2] || "https://yermas-library.vercel.app";
+const retryDownloads = process.argv.includes("--retry-downloads");
+const base = process.argv.slice(2).find(value => !value.startsWith("--")) || "https://yermas-library.vercel.app";
+const resultsFile = path.join(__dirname, "r2-browser-verification.json");
 const { records } = require("./r2-inventory.json");
 const pdfs = records.filter(row => row.kind === "pdf");
 const idOf = row => path.basename(row.key).split(".")[0];
@@ -63,7 +65,7 @@ async function checkDownload(browser, context, page, downloadPath, row) {
   }
 }
 
-async function checkBook(browser, row, index, downloadPath) {
+async function checkBook(browser, row, index) {
   const viewport = viewports[index % viewports.length];
   const result = { title: row.title, key: row.key, viewport, rangeResponses: 0, consoleErrors: [] };
   const context = await browser.createBrowserContext();
@@ -87,7 +89,6 @@ async function checkBook(browser, row, index, downloadPath) {
     result.windowWidth = await page.evaluate(() => window.innerWidth);
     assert.equal(result.windowWidth, viewport.width);
     if (largest.includes(row)) assert(result.rangeResponses > 0, "No HTTP 206 seen in reader for large PDF");
-    if (downloads.has(row)) result.download = await checkDownload(browser, context, page, downloadPath, row);
     if (index === selected.length - 1) {
       await page.click("#save-book");
       await page.click("#next");
@@ -108,27 +109,64 @@ async function checkBook(browser, row, index, downloadPath) {
   return result;
 }
 
-async function main() {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "yerma-browser-test-"));
-  const downloadPaths = viewports.map((_, index) => fs.mkdirSync(path.join(directory, String(index)), { recursive: true }));
-  const browser = await puppeteer.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
+function launch() {
+  return puppeteer.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
+}
+
+async function checkOpenings() {
+  const browser = await launch();
   const results = new Array(selected.length);
   const run = async index => {
-    const lane = index % viewports.length;
-    results[index] = await checkBook(browser, selected[index], index, downloadPaths[lane]);
-    console.log(`${results[index].ok ? "PASS" : "FAIL"} ${results[index].viewport.width}px — ${results[index].title}`);
+    results[index] = await checkBook(browser, selected[index], index);
+    console.log(`${results[index].ok ? "PASS" : "FAIL"} reader ${results[index].viewport.width}px — ${results[index].title}`);
   };
   try {
     for (let index = 0; index < largest.length; index++) await run(index);
     await Promise.all(viewports.map(async (_, lane) => {
       for (let index = largest.length + lane; index < selected.length; index += viewports.length) await run(index);
     }));
-    fs.writeFileSync(path.join(__dirname, "r2-browser-verification.json"), JSON.stringify(results, null, 2) + "\n");
-    if (results.some(row => !row.ok)) process.exitCode = 1;
+    return results;
   } finally {
     await browser.close();
-    fs.rmSync(directory, { recursive: true, force: true });
   }
+}
+
+async function checkDownloadInFreshBrowser(row, viewport) {
+  const temp = fs.realpathSync(os.tmpdir());
+  const directory = fs.mkdtempSync(path.join(temp, "yerma-download-"));
+  const browser = await launch();
+  try {
+    const context = await browser.createBrowserContext();
+    const page = await context.newPage();
+    await page.setViewport({ ...viewport, isMobile: viewport.width !== 1280, hasTouch: viewport.width !== 1280 });
+    await page.goto(`${base}/read.html?id=${idOf(row)}`, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await page.waitForSelector('.scroll-page[data-page="1"] canvas', { visible: true, timeout: 95000 });
+    return await checkDownload(browser, context, page, directory, row);
+  } finally {
+    await browser.close();
+    if (path.dirname(fs.realpathSync(directory)) === temp) fs.rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+async function main() {
+  const results = retryDownloads ? JSON.parse(fs.readFileSync(resultsFile, "utf8")) : await checkOpenings();
+  assert.deepEqual(results.map(row => row.key), selected.map(row => row.key));
+  for (const row of downloads) {
+    const result = results.find(item => item.key === row.key);
+    try {
+      result.download = await checkDownloadInFreshBrowser(row, result.viewport);
+      if (result.error === "Chrome canceled the download") delete result.error;
+      delete result.downloadError;
+      result.ok = result.opened && !result.error && !result.consoleErrors.length;
+      console.log(`PASS download — ${row.title}`);
+    } catch (error) {
+      result.downloadError = redact(error.message);
+      result.ok = false;
+      console.log(`FAIL download — ${row.title} — ${result.downloadError}`);
+    }
+    fs.writeFileSync(resultsFile, JSON.stringify(results, null, 2) + "\n");
+  }
+  if (results.some(row => !row.ok)) process.exitCode = 1;
 }
 
 main().catch(error => { console.error(redact(error.message)); process.exitCode = 1; });
