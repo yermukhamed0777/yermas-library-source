@@ -5,7 +5,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { setTimeout: delay } = require("node:timers/promises");
 const { S3Client, HeadObjectCommand, PutObjectCommand, GetBucketCorsCommand,
-  PutBucketCorsCommand, ListObjectsV2Command } = require("@aws-sdk/client-s3");
+  PutBucketCorsCommand, ListObjectsV2Command, CreateMultipartUploadCommand,
+  UploadPartCommand, CompleteMultipartUploadCommand, AbortMultipartUploadCommand } = require("@aws-sdk/client-s3");
 
 const config = process.env;
 const root = __dirname;
@@ -75,10 +76,47 @@ function inventory() {
   return data.records;
 }
 
+async function putFile(input, row) {
+  const partSize = 8 * 1024 * 1024;
+  if (row.bytes <= partSize) {
+    const body = await fs.promises.readFile(row.path);
+    assert.equal(body.length, row.bytes, "File changed after the inventory.");
+    await send(new PutObjectCommand({ ...input, Body: body, ContentLength: body.length }), 90000);
+    return;
+  }
+
+  const object = { ...bucket, Key: row.key };
+  const { UploadId } = await send(new CreateMultipartUploadCommand(input));
+  const upload = { ...object, UploadId };
+  const parts = [];
+  try {
+    const file = await fs.promises.open(row.path);
+    try {
+      for (let offset = 0; offset < row.bytes; offset += partSize) {
+        const PartNumber = parts.length + 1;
+        const body = Buffer.allocUnsafe(Math.min(partSize, row.bytes - offset));
+        const { bytesRead } = await file.read(body, 0, body.length, offset);
+        assert.equal(bytesRead, body.length, "File changed after the inventory.");
+        const { ETag } = await retry(() => send(new UploadPartCommand({
+          ...upload, PartNumber, Body: body, ContentLength: body.length,
+        }), 90000));
+        parts.push({ PartNumber, ETag });
+      }
+    } finally {
+      await file.close();
+    }
+    await send(new CompleteMultipartUploadCommand({ ...upload, MultipartUpload: { Parts: parts } }), 90000);
+  } catch (error) {
+    try { await send(new AbortMultipartUploadCommand(upload)); }
+    catch (cleanup) { console.error(`Multipart cleanup failed for ${row.key}: ${safeError(cleanup)}.`); }
+    throw error;
+  }
+}
+
 async function upload() {
   const rows = inventory().sort((a, b) => b.bytes - a.bytes);
   const results = [];
-  await mapLimited(rows, 6, async (row) => {
+  await mapLimited(rows, 12, async (row) => {
     const { title, key, bytes, sha256 } = row;
     const input = { ...bucket, Key: key };
     const matches = (head) => head?.ContentLength === bytes && head.Metadata?.sha256 === sha256;
@@ -91,12 +129,12 @@ async function upload() {
         if (matches(prior)) return "already present";
         const stat = fs.statSync(row.path);
         if (stat.size !== bytes) throw Error("The input size changed after the audit.");
-        await send(new PutObjectCommand({
-          ...input, Body: fs.createReadStream(row.path), ContentLength: bytes,
+        await putFile({
+          ...input,
           ContentType: row.kind === "pdf" ? "application/pdf" : "image/vnd.djvu",
           ContentDisposition: disposition(row), CacheControl: "public, max-age=86400",
           Metadata: { sha256 },
-        }), 12 * 60 * 1000);
+        }, row);
         if (!matches(await send(new HeadObjectCommand(input)))) throw Error("Object verification failed.");
         return "uploaded";
       });
@@ -136,7 +174,8 @@ async function get(url, options) {
 async function verify() {
   const rows = inventory();
   const results = new Array(rows.length);
-  await mapLimited(rows, 12, async ({ title, key, bytes }, index) => {
+  await mapLimited(rows, 12, async (row, index) => {
+    const { title, key, bytes } = row;
     const url = new URL(key, base);
     try {
       const record = await retry(async () => {
@@ -145,6 +184,7 @@ async function verify() {
         const status = head.status;
         const size = Number(head.headers.get("content-length"));
         const acceptRanges = head.headers.get("accept-ranges");
+        const attachment = head.headers.get("content-disposition") === disposition(row);
         const range = await get(url, { headers: { Range: "bytes=0-1023", Origin: origins[0] } });
         if (range.status !== 206) {
           await range.body?.cancel();
@@ -155,9 +195,9 @@ async function verify() {
         const contentRange = range.headers.get("content-range");
         const corsOK = range.headers.get("access-control-allow-origin") === origins[0]
           && ["content-range", "content-length", "accept-ranges"].every(header => range.headers.get("access-control-expose-headers")?.toLowerCase().includes(header));
-        return { status, size, acceptRanges, rangeStatus: range.status, contentRange, corsOK,
+        return { status, size, acceptRanges, rangeStatus: range.status, contentRange, corsOK, attachment,
           ok: status === 200 && size === bytes && acceptRanges === "bytes" && contentRange === `bytes 0-1023/${bytes}`
-            && part.length === 1024 && corsOK && (!key.endsWith(".pdf") || part.includes("%PDF-")) };
+            && part.length === 1024 && corsOK && attachment && (!key.endsWith(".pdf") || part.includes("%PDF-")) };
       });
       results[index] = { title, key, expectedSize: bytes, ...record };
     } catch (err) { results[index] = { title, key, expectedSize: bytes, ok: false, error: safeError(err) }; }

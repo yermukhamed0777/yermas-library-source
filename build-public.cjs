@@ -11,6 +11,9 @@ const books = JSON.parse(fs.readFileSync(index, "utf8"));
 if (!Array.isArray(books)) throw new Error("Invalid hosted edition catalog.");
 const library = JSON.parse(fs.readFileSync(path.join(release, "library.json"), "utf8"));
 if (!Array.isArray(library)) throw new Error("Invalid library catalog.");
+const files = JSON.parse(fs.readFileSync(path.join(release, "collection.json"), "utf8"));
+const sizes = new Map(files.map(({ id, bytes }) => [id, bytes]));
+if (sizes.size !== files.length || sizes.size !== library.length) throw new Error("File inventory and library catalog differ.");
 const catalog = new Map();
 let mediaBase;
 if (library.length) {
@@ -34,10 +37,12 @@ for (const book of library) {
   if (fact && (!factSource || new URL(factSource).protocol !== "https:" || !/^\d{4}-\d{2}-\d{2}$/.test(factChecked))) {
     throw new Error(`Missing verified fact evidence for ${id}.`);
   }
+  const pdfBytes = sizes.get(id);
+  if (!Number.isSafeInteger(pdfBytes) || pdfBytes <= 0) throw new Error(`Missing inventoried file size for ${id}.`);
   const pdfUrl = new URL(`books/${id}.pdf`, mediaBase).href;
   catalog.set(id, { id, title, creator, subject, topic, year, pages, featured, description, contents,
     contentsSource, sourceUrl, sourceLabel, fact, factSource, factChecked, factStatus,
-    pdfUrl, downloadUrl: pdfUrl, catalogOnly: false });
+    pdfBytes, pdfUrl, downloadUrl: pdfUrl, catalogOnly: false });
 }
 
 const ids = new Set();

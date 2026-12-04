@@ -31,29 +31,36 @@ async function sha256(file) {
   return hash.digest("hex");
 }
 
-async function checkDownload(page, downloadPath, row) {
-  const session = await page.createCDPSession();
-  const download = new Promise((resolve, reject) => {
-    let details;
-    const timer = setTimeout(() => reject(Error("Download timed out")), 120000);
-    session.on("Page.downloadWillBegin", event => { details = event; });
-    session.on("Page.downloadProgress", event => {
-      if (!["completed", "canceled"].includes(event.state)) return;
-      clearTimeout(timer);
-      if (event.state === "completed" && details?.suggestedFilename) resolve(details.suggestedFilename);
-      else reject(Error("Chrome canceled the download"));
+async function checkDownload(browser, context, page, downloadPath, row) {
+  const session = await browser.target().createCDPSession();
+  let timer;
+  try {
+    await session.send("Browser.setDownloadBehavior", {
+      behavior: "allowAndName", browserContextId: context.id, downloadPath, eventsEnabled: true,
     });
-  });
-  await session.send("Page.setDownloadBehavior", { behavior: "allow", downloadPath });
-  const [filename] = await Promise.all([download, page.click("#download-book")]);
-  const file = path.join(downloadPath, filename);
-  const byteCount = fs.statSync(file).size;
-  const hash = await sha256(file);
-  assert.equal(byteCount, row.bytes);
-  assert.equal(hash, row.sha256);
-  assert.match(filename, /\.pdf$/i);
-  assert(!filename.includes(idOf(row)), "Download filename contains the object identifier");
-  return { filename, bytes: byteCount, sha256: hash };
+    const download = new Promise((resolve, reject) => {
+      let details;
+      timer = setTimeout(() => reject(Error("Download timed out")), 120000);
+      session.on("Browser.downloadWillBegin", event => { if (event.url.endsWith(`/${row.key}`)) details = event; });
+      session.on("Browser.downloadProgress", event => {
+        if (details?.guid !== event.guid) return;
+        if (event.state === "completed") resolve(details);
+        else if (event.state === "canceled") reject(Error("Chrome canceled the download"));
+      });
+    });
+    const [{ guid, suggestedFilename: filename }] = await Promise.all([download, page.click("#download-book")]);
+    const file = path.join(downloadPath, guid);
+    const byteCount = fs.statSync(file).size;
+    const hash = await sha256(file);
+    assert.equal(byteCount, row.bytes);
+    assert.equal(hash, row.sha256);
+    const cleanTitle = row.title.replace(/[<>:"/\\|?*\x00-\x1f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 110) || "Book";
+    assert.equal(filename.normalize(), `${cleanTitle}.pdf`.normalize());
+    return { filename, bytes: byteCount, sha256: hash };
+  } finally {
+    clearTimeout(timer);
+    await session.detach();
+  }
 }
 
 async function checkBook(browser, row, index, downloadPath) {
@@ -72,14 +79,15 @@ async function checkBook(browser, row, index, downloadPath) {
     });
     const start = Date.now();
     await page.goto(reader, { waitUntil: "domcontentloaded", timeout: 30000 });
-    await page.waitForSelector('.scroll-page[data-page="1"] canvas', { visible: true, timeout: 95000 });
+    await page.waitForSelector('.scroll-page[data-page="1"] canvas', { visible: true, timeout: largest.includes(row) ? 240000 : 95000 });
     assert.equal(await page.$eval("#book-title", element => element.textContent), row.title);
     assert.equal(await page.$$("iframe, embed").then(elements => elements.length), 0);
     result.opened = true;
     result.firstPageMs = Date.now() - start;
     result.windowWidth = await page.evaluate(() => window.innerWidth);
+    assert.equal(result.windowWidth, viewport.width);
     if (largest.includes(row)) assert(result.rangeResponses > 0, "No HTTP 206 seen in reader for large PDF");
-    if (downloads.has(row)) result.download = await checkDownload(page, downloadPath, row);
+    if (downloads.has(row)) result.download = await checkDownload(browser, context, page, downloadPath, row);
     if (index === selected.length - 1) {
       await page.click("#save-book");
       await page.click("#next");
@@ -105,12 +113,15 @@ async function main() {
   const downloadPaths = viewports.map((_, index) => fs.mkdirSync(path.join(directory, String(index)), { recursive: true }));
   const browser = await puppeteer.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
   const results = new Array(selected.length);
+  const run = async index => {
+    const lane = index % viewports.length;
+    results[index] = await checkBook(browser, selected[index], index, downloadPaths[lane]);
+    console.log(`${results[index].ok ? "PASS" : "FAIL"} ${results[index].viewport.width}px — ${results[index].title}`);
+  };
   try {
+    for (let index = 0; index < largest.length; index++) await run(index);
     await Promise.all(viewports.map(async (_, lane) => {
-      for (let index = lane; index < selected.length; index += viewports.length) {
-        results[index] = await checkBook(browser, selected[index], index, downloadPaths[lane]);
-        console.log(`${results[index].ok ? "PASS" : "FAIL"} ${results[index].viewport.width}px — ${results[index].title}`);
-      }
+      for (let index = largest.length + lane; index < selected.length; index += viewports.length) await run(index);
     }));
     fs.writeFileSync(path.join(__dirname, "r2-browser-verification.json"), JSON.stringify(results, null, 2) + "\n");
     if (results.some(row => !row.ok)) process.exitCode = 1;

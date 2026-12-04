@@ -290,11 +290,12 @@ async function openBook() {
   get("book-back").href = `/book.html?id=${encodeURIComponent(bookId)}`;
   enableDownload(get("download-book"), book);
   get("download-book").hidden = false;
+  const chunkMiB = book.pdfBytes >= 96 * 1024 * 1024 ? 4 : 1;
   pdf = await getDocument({ url: bookFile(book), cMapUrl: `${vendor}cmaps/`, cMapPacked: true,
     standardFontDataUrl: `${vendor}standard_fonts/`, wasmUrl: `${vendor}wasm/`, iccUrl: `${vendor}iccs/`,
-    disableStream: true, disableAutoFetch: true, isEvalSupported: false }).promise;
+    rangeChunkSize: chunkMiB * 1024 * 1024, disableStream: true, disableAutoFetch: true, isEvalSupported: false }).promise;
 
-  const example = await pdf.getPage(Math.min(3, pdf.numPages));
+  const example = await pdf.getPage(1);
   const bounds = example.getViewport({ scale: 1 });
   defaultRatio = bounds.height / bounds.width;
   pageInput.max = pdf.numPages;
