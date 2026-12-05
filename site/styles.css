@@ -264,6 +264,50 @@ select { background: var(--surface); min-height: 42px; padding: 5px 8px; color: 
 .page-turn-back span { left: 8px; }
 .page-turn-forward span { right: 8px; }
 .page-turn:focus-visible { outline-offset: -4px; }
+.reader-stage[data-view="book"] {
+  background: radial-gradient(ellipse at 50% 36%, #514134 0, #292321 57%, #15161d 100%);
+}
+[data-view="book"] .reader-paper {
+  padding: 5px 7px 9px; border: 1px solid #805b43; border-radius: 8px 8px 10px 10px;
+  background: linear-gradient(90deg, #57382c, #36201a 47%, #211816 50%, #442b23 56%, #67432f);
+  box-shadow: 0 6px 0 #1e1412, 0 15px 22px #08060cb3, 0 35px 60px #08060c85, inset 0 0 0 2px #ad7d504a;
+  transform: perspective(1500px) rotateX(9deg);
+}
+[data-view="book"] .page-leaves {
+  perspective: 1100px; perspective-origin: 50% 46%;
+  box-shadow: 0 1px #7a6650, 0 2px #eddfc1, 0 3px #af9a78, 0 4px #e8dcc2,
+    0 5px #9a8465, 0 6px #e4d1ac, 0 8px 1px #492f24;
+}
+[data-view="book"] .page-leaves::after {
+  z-index: 2; width: clamp(12px, 4%, 30px);
+  background: linear-gradient(90deg, transparent, #35231e2a 34%, #23130cb3 50%, #39281d47 57%, transparent);
+}
+[data-view="book"] .reader-leaf, .sheet-face {
+  display: grid; place-items: center; background: #fcf8ef; overflow: hidden;
+}
+[data-view="book"] .blank-leaf {
+  background: radial-gradient(ellipse at 45% 32%, #fbf5e6, #e4d6b8);
+}
+[data-view="book"] .reader-leaf::before, .sheet-face::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  box-shadow: inset 0 0 13px #8d6b4223;
+}
+[data-view="book"] .page-turn { z-index: 5; }
+.turning-sheet {
+  position: absolute; z-index: 3; top: 0; bottom: 0; width: 50%;
+  transform-style: preserve-3d;
+}
+.turning-forward { left: 50%; transform-origin: left center; }
+.turning-back { left: 0; transform-origin: right center; }
+.sheet-face {
+  position: absolute; inset: 0; backface-visibility: hidden;
+  border-radius: 3px; box-shadow: 0 2px 11px #33251840;
+}
+.sheet-back { transform: rotateY(180deg); }
+.sheet-face::after {
+  background: linear-gradient(90deg, #50372426, transparent 20%, transparent 80%, #63442435);
+}
+.sheet-face canvas { display: block; }
 @media (hover: hover) {
   .page-turn-back:hover { background: linear-gradient(90deg, #48302619, transparent 38%); }
   .page-turn-forward:hover { background: linear-gradient(270deg, #48302619, transparent 38%); }
