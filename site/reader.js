@@ -8,6 +8,9 @@ GlobalWorkerOptions.workerSrc = `${vendor}pdf.worker.min.mjs`;
 const get = (id) => document.getElementById(id);
 const stage = get("reader");
 const stream = get("page-stream");
+const paged = get("paged-reader");
+const leaves = get("page-leaves");
+const viewButtons = document.querySelectorAll("[data-reader-view]");
 const sidebar = get("contents");
 const thumbList = get("thumbnail-list");
 const status = get("reader-status");
@@ -28,6 +31,9 @@ let defaultRatio = 1.35;
 let pageWidth = 0;
 let outlined = false;
 let scrollFrame;
+let viewMode = "scroll";
+let visibleKey = "";
+const viewKey = "student-library.reader-view";
 const noteDialog = get("reader-note");
 let notePage;
 function personalControls() {
@@ -61,8 +67,11 @@ function setActive(page) {
   const thumb = thumbnails[page - 1];
   thumb?.setAttribute("aria-current", "page");
   pageInput.value = page;
-  get("previous").disabled = page <= 1;
-  get("next").disabled = page >= pdf.numPages;
+  const first = spreadStart(page);
+  const previousDisabled = first <= 1;
+  const nextDisabled = first + visibleCount(first) > pdf.numPages;
+  for (const id of ["previous", "turn-back"]) get(id).disabled = previousDisabled;
+  for (const id of ["next", "turn-forward"]) get(id).disabled = nextDisabled;
   get("reading-progress").value = page / pdf.numPages * 100;
   if (page !== prior || progress[bookId]?.page !== page) storePage(bookId, page);
   recordOpen(bookId, page);
@@ -90,7 +99,7 @@ function dispose(target) {
   target.replaceChildren();
 }
 
-async function paint(target, miniature) {
+async function paint(target, miniature, renderWidth = pageWidth) {
   if (activeRenders.has(target) || mounted.has(target)) return;
   const state = {};
   activeRenders.set(target, state);
@@ -99,7 +108,7 @@ async function paint(target, miniature) {
     const page = await pdf.getPage(number);
     if (activeRenders.get(target) !== state) return;
     const natural = page.getViewport({ scale: 1 });
-    const width = miniature ? Math.min(100, 135 * natural.width / natural.height) : pageWidth;
+    const width = miniature ? Math.min(100, 135 * natural.width / natural.height) : renderWidth;
     const view = page.getViewport({ scale: width / natural.width });
     const pixels = Math.min(devicePixelRatio || 1, miniature ? 1 : 1.75);
     const canvas = node("canvas");
@@ -129,6 +138,7 @@ async function paint(target, miniature) {
 
 function observe(root, mini) {
   return new IntersectionObserver((entries) => {
+    if (!mini && viewMode !== "scroll") return;
     for (const entry of entries) {
       if (entry.isIntersecting) paint(entry.target, mini);
       else dispose(entry.target);
@@ -171,6 +181,10 @@ function buildPages() {
 
 function fitPages() {
   if (!frames.length) return;
+  if (viewMode !== "scroll") {
+    showLeaves();
+    return;
+  }
   const fitted = Math.max(150, Math.min(stage.clientWidth - 28, pageWidthLimit));
   const width = Math.floor(fitted * zoom);
   if (width === pageWidth) return;
@@ -191,15 +205,117 @@ function fitPages() {
   }
 }
 
-function goTo(page) {
+function spreadStart(page) {
+  return viewMode === "spread" && page > 1 ? page - page % 2 : page;
+}
+
+function visibleCount(first) {
+  return viewMode === "spread" && first > 1 && first < pdf.numPages ? 2 : 1;
+}
+
+async function showLeaves(direction = 0) {
+  const first = spreadStart(activePage);
+  const count = visibleCount(first);
+  const columns = viewMode === "spread" && pdf.numPages > 1 ? 2 : 1;
+  const availableWidth = (stage.clientWidth - 64) / columns;
+  const availableHeight = stage.clientHeight - 64;
+  const scale = zoom;
+  const fittedWidth = (ratio) => Math.max(64, Math.floor(Math.min(availableWidth, availableHeight / ratio, pageWidthLimit) * scale));
+  const key = [viewMode, first, availableWidth, availableHeight, scale].join(":");
+  if (key === visibleKey) return;
+  visibleKey = key;
+  for (const leaf of leaves.children) dispose(leaf);
+  const sheets = Array.from({ length: count }, (_, index) => {
+    const page = first + index;
+    const leaf = node("div", "reader-leaf");
+    leaf.dataset.page = page;
+    leaf.setAttribute("role", "img");
+    leaf.setAttribute("aria-label", `Page ${page} of ${pdf.numPages}`);
+    return leaf;
+  });
+  function sizeSheets(pageRatios) {
+    const width = fittedWidth(Math.max(...pageRatios));
+    sheets.forEach((leaf, index) => {
+      leaf.style.width = `${width}px`;
+      leaf.style.height = `${width * pageRatios[index]}px`;
+    });
+    return width;
+  }
+  leaves.dataset.paired = String(count === 2);
+  leaves.dataset.turn = direction > 0 ? "forward" : direction < 0 ? "back" : "";
+  const label = count === 1 ? `Page ${first} of ${pdf.numPages}` : `Pages ${first}–${first + 1} of ${pdf.numPages}`;
+  get("visible-pages").textContent = label;
+  sizeSheets(sheets.map((_, index) => ratios.get(first + index) || defaultRatio));
+  leaves.replaceChildren(...sheets);
+  const measured = await Promise.all(sheets.map(async (_, index) => {
+    const number = first + index;
+    if (ratios.has(number)) return ratios.get(number);
+    try {
+      const page = await pdf.getPage(number);
+      const size = page.getViewport({ scale: 1 });
+      const ratio = size.height / size.width;
+      ratios.set(number, ratio);
+      return ratio;
+    } catch { return defaultRatio; }
+  }));
+  if (leaves.firstElementChild !== sheets[0]) return;
+  const width = sizeSheets(measured);
+  for (const sheet of sheets) paint(sheet, false, width);
+}
+
+function goTo(page, direction = 0) {
   if (!frames.length || !Number.isFinite(page)) return;
   const number = Math.max(1, Math.min(frames.length, Math.trunc(page)));
   setActive(number);
-  stage.scrollTop = stream.offsetTop + frames[number - 1].offsetTop - 10;
+  if (viewMode === "scroll") stage.scrollTop = stream.offsetTop + frames[number - 1].offsetTop - 10;
+  else {
+    if (direction || spreadStart(number) !== Number(leaves.firstElementChild?.dataset.page)) {
+      stage.scrollTop = 0;
+      stage.scrollLeft = 0;
+    }
+    showLeaves(direction);
+  }
+}
+
+function turn(direction) {
+  if (!pdf) return;
+  const first = spreadStart(activePage);
+  if (direction < 0) {
+    if (first === 1) return;
+    goTo(first - (viewMode === "spread" ? 2 : 1), direction);
+  } else {
+    const next = first + visibleCount(first);
+    if (next <= pdf.numPages) goTo(next, direction);
+  }
+  if (document.activeElement?.disabled && document.activeElement.classList.contains("page-turn")) stage.focus();
+}
+
+function changeView(mode) {
+  const page = activePage;
+  viewMode = mode;
+  for (const button of viewButtons) button.setAttribute("aria-pressed", String(button.dataset.readerView === mode));
+  stage.dataset.view = mode;
+  stage.setAttribute("aria-label", { scroll: "Scrollable book pages", book: "Book view", spread: "Two-page reading view" }[mode]);
+  get("fit").setAttribute("aria-label", mode === "scroll" ? "Fit to width" : "Fit pages");
+  stream.hidden = mode !== "scroll";
+  paged.hidden = mode === "scroll";
+  visibleKey = "";
+  if (mode === "scroll") {
+    for (const leaf of leaves.children) dispose(leaf);
+    leaves.replaceChildren();
+  } else {
+    for (const target of new Set([...mounted, ...activeRenders.keys()])) {
+      if (target.parentElement === stream) dispose(target);
+    }
+  }
+  stage.scrollLeft = 0;
+  if (mode === "scroll") fitPages();
+  goTo(page);
 }
 
 function syncVisiblePage() {
   scrollFrame = null;
+  if (viewMode !== "scroll") return;
   const target = stage.scrollTop - stream.offsetTop + Math.min(stage.clientHeight * .2, 100);
   let low = 0;
   let high = frames.length - 1;
@@ -306,16 +422,27 @@ async function openBook() {
   updateSave();
   buildPages();
   status.hidden = true;
-  stream.hidden = false;
+  const page = Number(params.get("page")) || progress[bookId]?.page || 1;
+  activePage = Math.max(1, Math.min(pdf.numPages, Math.trunc(page)));
+  let preferred;
+  try { preferred = localStorage.getItem(viewKey); } catch {}
+  changeView(preferred === "book" || preferred === "spread" ? preferred : "scroll");
   showSidebar(!phone.matches);
-  goTo(Number(params.get("page")) || progress[bookId]?.page || 1);
+  for (const button of viewButtons) button.disabled = false;
   setupReaderSearch({ pdf,
     showResults() { selectPanel("find"); showSidebar(true); },
     jumpTo(page) { if (phone.matches) showSidebar(false); goTo(page); },
   });
 }
 
-get("previous").addEventListener("click", () => goTo(activePage - 1));
+get("previous").addEventListener("click", () => turn(-1));
+get("turn-back").addEventListener("click", () => turn(-1));
+get("turn-forward").addEventListener("click", () => turn(1));
+for (const button of viewButtons) button.addEventListener("click", () => {
+  if (button.dataset.readerView === viewMode) return;
+  changeView(button.dataset.readerView);
+  try { localStorage.setItem(viewKey, viewMode); } catch {}
+});
 get("ribbon-page").addEventListener("click", () => { toggleBookmark(bookId,activePage); personalControls(); showBookmarks(); });
 get("finish-book").addEventListener("click", () => { markFinished(bookId); personalControls(); });
 get("note-page").addEventListener("click", () => {
@@ -335,11 +462,11 @@ stage.addEventListener("touchstart", (e) => {
 stage.addEventListener("touchend", (e) => {
   if (swipe && pdf && zoom <= 1) {
     const dx=e.changedTouches[0].clientX-swipe.x, dy=e.changedTouches[0].clientY-swipe.y;
-    if (Math.abs(dx)>55 && Math.abs(dy)<40) goTo(activePage+(dx<0 ? 1 : -1));
+    if (Math.abs(dx)>55 && Math.abs(dy)<40) turn(dx<0 ? 1 : -1);
   }
   swipe=undefined;
 },{passive:true});
-get("next").addEventListener("click", () => goTo(activePage + 1));
+get("next").addEventListener("click", () => turn(1));
 pageInput.addEventListener("change", () => goTo(pageInput.valueAsNumber));
 get("page-form").addEventListener("submit", (event) => { event.preventDefault(); goTo(pageInput.valueAsNumber); });
 get("zoom-in").addEventListener("click", () => changeZoom(zoom + .2));
@@ -351,13 +478,13 @@ get("show-outline").addEventListener("click", () => selectPanel("outline"));
 get("show-find").addEventListener("click", () => selectPanel("find"));
 get("save-book").addEventListener("click", () => { toggleSaved(bookId); updateSave(); });
 stage.addEventListener("scroll", () => {
-  if (frames.length && !scrollFrame) scrollFrame = requestAnimationFrame(syncVisiblePage);
+  if (frames.length && viewMode === "scroll" && !scrollFrame) scrollFrame = requestAnimationFrame(syncVisiblePage);
 }, { passive: true });
 document.addEventListener("keydown", (event) => {
-  if (!frames.length || event.target.closest("input, button, textarea, a") || event.altKey || event.ctrlKey || event.metaKey) return;
+  if (!frames.length || event.target.closest("input, button:not(.page-turn), textarea, a") || event.altKey || event.ctrlKey || event.metaKey) return;
   if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
     event.preventDefault();
-    goTo(activePage + (event.key === "ArrowRight" ? 1 : -1));
+    turn(event.key === "ArrowRight" ? 1 : -1);
   }
 });
 let resizeTimer;

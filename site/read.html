@@ -25,6 +25,11 @@
         <button id="next" type="button" aria-label="Next page" disabled>›</button>
       </form>
       <div class="zoom-tools" aria-label="Zoom controls"><button id="zoom-out" type="button" aria-label="Zoom out" disabled>−</button><button id="fit" type="button" aria-label="Fit to width" disabled>Fit</button><button id="zoom-in" type="button" aria-label="Zoom in" disabled>+</button></div>
+      <div class="reading-view" role="group" aria-label="Reading view">
+        <button type="button" data-reader-view="scroll" aria-pressed="true" disabled>Scroll</button>
+        <button type="button" data-reader-view="book" aria-pressed="false" disabled>Book</button>
+        <button type="button" data-reader-view="spread" aria-pressed="false" disabled>Two pages</button>
+      </div>
       <form id="book-search" class="reader-search" role="search" aria-label="Search this book">
         <label for="find-query" class="sr-only">Find in book</label>
         <input id="find-query" type="search" placeholder="Find in book" autocomplete="off" maxlength="100" disabled>
@@ -54,6 +59,14 @@
     <main id="reader" class="reader-stage" tabindex="0" aria-label="Scrollable book pages">
       <p id="reader-status" role="status" aria-live="polite">Opening book…</p>
       <div id="page-stream" class="page-stream" hidden></div>
+      <div id="paged-reader" class="paged-reader" hidden>
+        <p id="visible-pages" class="sr-only" aria-live="polite"></p>
+        <div class="reader-paper">
+          <div id="page-leaves" class="page-leaves"></div>
+          <button id="turn-back" class="page-turn page-turn-back" type="button" aria-label="Turn backward"><span aria-hidden="true">‹</span></button>
+          <button id="turn-forward" class="page-turn page-turn-forward" type="button" aria-label="Turn forward"><span aria-hidden="true">›</span></button>
+        </div>
+      </div>
     </main>
   </div>
   <dialog id="reader-note" class="note-dialog" aria-labelledby="reader-note-title">

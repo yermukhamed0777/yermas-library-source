@@ -174,7 +174,7 @@ select { background: var(--surface); min-height: 42px; padding: 5px 8px; color: 
 .reader-identity h1, .reader-identity p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .reader-identity h1 { font-size: 1.03rem; }
 .reader-identity p { color: var(--muted); font-size: .76rem; }
-.reader-toolbar { display: flex; justify-content: center; align-items: center; gap: 10px; border-top: 1px solid #2a354a; padding: 7px 12px; }
+.reader-toolbar { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px; border-top: 1px solid #2a354a; padding: 7px 12px; }
 .reader-actions { display: flex; align-items: center; gap: 6px; }
 .reader-toolbar button, .reader-side-tabs button { background: var(--raised); color: var(--ink); border: 1px solid var(--line); border-radius: 7px; padding: 6px 10px; min-height: 36px; font-size: .84rem; }
 .reader-toolbar button:hover:enabled, .reader-side-tabs button:hover { border-color: var(--accent); }
@@ -216,6 +216,61 @@ select { background: var(--surface); min-height: 42px; padding: 5px 8px; color: 
 .page-stream { position: relative; width: max-content; min-width: 100%; display: grid; justify-items: center; gap: 14px; }
 .scroll-page { background: #fcfcfc; color: #272d35; box-shadow: 0 5px 14px #0009; overflow: hidden; }
 .scroll-page canvas { display: block; }
+.reading-view { display: inline-flex; gap: 2px; border: 1px solid var(--line); border-radius: 8px; padding: 2px; }
+.reading-view button { min-height: 40px; border-color: transparent; background: transparent; white-space: nowrap; }
+.reading-view button[aria-pressed="true"] { background: var(--raised); border-color: var(--accent); color: var(--accent); }
+.paged-reader {
+  width: max-content; min-width: 100%; min-height: 100%;
+  display: grid; align-content: center; justify-items: center;
+  padding: 8px 12px 14px;
+}
+.reader-paper {
+  position: relative; isolation: isolate;
+  padding: 4px 4px 8px; border: 1px solid #715343; border-radius: 7px;
+  background: linear-gradient(105deg, #593d30, #321d22 47%, #51362c);
+  box-shadow: 0 12px 30px #0008, 0 3px 1px #030509;
+}
+.page-leaves {
+  display: flex; align-items: stretch; position: relative; perspective: 1000px;
+  background: #eee5d4; border-radius: 4px; min-height: 1px;
+  box-shadow: 0 1px #d6c5a4, 0 3px #a6957c, 0 5px #d4c4aa;
+}
+.page-leaves[data-paired="true"]::after {
+  content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 20px;
+  transform: translateX(-50%); pointer-events: none;
+  background: linear-gradient(90deg, transparent, #2d221c24 47%, #170f1257 50%, #251a1d20 55%, transparent);
+}
+.reader-leaf { position: relative; overflow: hidden; flex: none; background: #fcfcfc; color: #272d35; }
+.reader-leaf:first-child { border-radius: 4px 0 0 4px; }
+.reader-leaf:last-child { border-radius: 0 4px 4px 0; }
+.reader-leaf:only-child { border-radius: 4px; }
+.reader-leaf canvas { display: block; }
+.page-leaves[data-turn="forward"] canvas { animation: reader-turn-forward 330ms ease-out both; transform-origin: left center; }
+.page-leaves[data-turn="back"] canvas { animation: reader-turn-back 330ms ease-out both; transform-origin: right center; }
+@keyframes reader-turn-forward { from { opacity: .42; transform: rotateY(-24deg) skewY(-1deg); } to { opacity: 1; transform: none; } }
+@keyframes reader-turn-back { from { opacity: .42; transform: rotateY(24deg) skewY(1deg); } to { opacity: 1; transform: none; } }
+.page-turn {
+  position: absolute; z-index: 1; top: 4px; bottom: 8px; width: calc(50% - 4px);
+  border: 0; padding: 0; border-radius: 4px; color: #fff3df;
+  background: transparent; cursor: pointer; touch-action: manipulation;
+}
+.page-turn:disabled { visibility: hidden; }
+.page-turn-back { left: 4px; }
+.page-turn-forward { right: 4px; }
+.page-turn span {
+  position: absolute; bottom: 10px; display: grid; place-items: center;
+  width: 34px; height: 34px; border-radius: 50%; background: #26201adb; font-size: 1.45rem; line-height: 1;
+}
+.page-turn-back span { left: 8px; }
+.page-turn-forward span { right: 8px; }
+.page-turn:focus-visible { outline-offset: -4px; }
+@media (hover: hover) {
+  .page-turn-back:hover { background: linear-gradient(90deg, #48302619, transparent 38%); }
+  .page-turn-forward:hover { background: linear-gradient(270deg, #48302619, transparent 38%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .page-leaves[data-turn] canvas { animation: none; }
+}
 
 @media (max-width: 1150px) {
   .book-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
